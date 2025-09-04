@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PSA Card QR Scanner</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>PSA Card QR Scanner</h1>
+            <p>Scan PSA card QR codes and export PSA IDs</p>
+        </header>
+
+        <main>
+            <div class="upload-section">
+                <div class="upload-options">
+                    <label for="camera-input" class="upload-btn camera-btn">
+                        📷 Take Photo
+                        <input type="file" id="camera-input" accept="image/*" capture="environment">
+                    </label>
+                    
+                    <label for="file-input" class="upload-btn file-btn">
+                        📁 Upload Image
+                        <input type="file" id="file-input" accept="image/*" multiple>
+                    </label>
+                </div>
+                
+                <div class="preview-container" id="preview-container">
+                    <canvas id="canvas" style="display: none;"></canvas>
+                </div>
+                
+                <div class="additional-info" id="additional-info" style="display: none;">
+                    <h3>Card Information</h3>
+                    <div class="form-group">
+                        <label for="cost-input">Cost (USD$):</label>
+                        <input type="number" id="cost-input" step="0.01" min="0" placeholder="Enter cost in USD">
+                    </div>
+                    <div class="form-group">
+                        <label for="comments-input">Comments:</label>
+                        <textarea id="comments-input" rows="3" placeholder="Enter any additional comments about the card"></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button id="save-info-btn" class="action-btn save-btn">💾 Save Information</button>
+                        <button id="cancel-info-btn" class="action-btn cancel-btn">❌ Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="results-section">
+                <div class="results-header">
+                    <h2>Scanned PSA IDs (<span id="count">0</span>)</h2>
+                    <div class="action-buttons">
+                        <button id="clear-btn" class="action-btn clear-btn">🗑️ Clear All</button>
+                        <button id="export-btn" class="action-btn export-btn">📊 Export CSV</button>
+                    </div>
+                </div>
+                
+                <div class="psa-list" id="psa-list">
+                    <div class="empty-state">
+                        <p>No PSA IDs scanned yet. Upload or capture PSA card images to get started.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="status-message" id="status-message"></div>
+        </main>
+
+        <footer>
+            <p>Supports PSA cards with QR codes in the top-right corner</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
