@@ -15,6 +15,22 @@
         </header>
 
         <main>
+            <div class="mode-selection">
+                <h3>Select Mode</h3>
+                <div class="mode-options">
+                    <label class="mode-option">
+                        <input type="radio" name="mode" value="enter" checked>
+                        <span class="mode-label">📦 Enter Inventory</span>
+                        <p class="mode-description">Scan cards and enter cost/comments</p>
+                    </label>
+                    <label class="mode-option">
+                        <input type="radio" name="mode" value="shipout">
+                        <span class="mode-label">🚚 Ship Out Inventory</span>
+                        <p class="mode-description">Quick scan without cost/comments</p>
+                    </label>
+                </div>
+            </div>
+
             <div class="upload-section">
                 <div class="upload-options">
                     <label for="camera-input" class="upload-btn camera-btn">

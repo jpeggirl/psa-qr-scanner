@@ -43,6 +43,76 @@ main {
     margin-bottom: 20px;
 }
 
+.mode-selection {
+    margin-bottom: 30px;
+    padding: 20px;
+    background: #f8f9ff;
+    border-radius: 12px;
+    border: 2px solid #667eea;
+}
+
+.mode-selection h3 {
+    color: #667eea;
+    margin-bottom: 15px;
+    font-size: 1.2rem;
+    text-align: center;
+}
+
+.mode-options {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.mode-option {
+    flex: 1;
+    min-width: 200px;
+    padding: 15px;
+    background: white;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.mode-option:hover {
+    border-color: #667eea;
+    background: #f8f9ff;
+}
+
+.mode-option input[type="radio"] {
+    margin-bottom: 8px;
+    transform: scale(1.2);
+}
+
+.mode-label {
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: #333;
+    margin-bottom: 5px;
+    display: block;
+}
+
+.mode-description {
+    font-size: 0.9rem;
+    color: #666;
+    margin: 0;
+}
+
+.mode-option input[type="radio"]:checked + .mode-label {
+    color: #667eea;
+}
+
+.mode-option:has(input[type="radio"]:checked) {
+    border-color: #667eea;
+    background: #f8f9ff;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+}
+
 .upload-section {
     margin-bottom: 40px;
 }
@@ -271,6 +341,14 @@ main {
     margin-bottom: 0;
 }
 
+.psa-item.shipout-item {
+    border-left-color: #ff6b6b;
+}
+
+.psa-item.enter-item {
+    border-left-color: #667eea;
+}
+
 .psa-id {
     font-weight: 600;
     color: #333;
@@ -295,6 +373,15 @@ main {
     color: #555;
     margin-top: 5px;
     font-style: italic;
+}
+
+.psa-mode {
+    font-size: 0.8rem;
+    color: #666;
+    margin-top: 5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
 }
 
 .timestamp {
@@ -363,6 +450,14 @@ footer {
     
     .action-buttons {
         justify-content: center;
+    }
+    
+    .mode-options {
+        flex-direction: column;
+    }
+    
+    .mode-option {
+        min-width: auto;
     }
 }
 

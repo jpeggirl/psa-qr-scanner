@@ -2,6 +2,7 @@ class PSAScanner {
     constructor() {
         this.psaIds = this.loadPSAIds();
         this.pendingPSAData = null;
+        this.currentMode = 'enter'; // 'enter' or 'shipout'
         this.initializeElements();
         this.bindEvents();
         this.updateUI();
@@ -23,6 +24,7 @@ class PSAScanner {
         this.commentsInput = document.getElementById('comments-input');
         this.saveInfoBtn = document.getElementById('save-info-btn');
         this.cancelInfoBtn = document.getElementById('cancel-info-btn');
+        this.modeRadios = document.querySelectorAll('input[name="mode"]');
     }
 
     bindEvents() {
@@ -32,6 +34,14 @@ class PSAScanner {
         this.exportBtn.addEventListener('click', () => this.exportToCSV());
         this.saveInfoBtn.addEventListener('click', () => this.saveCardInfo());
         this.cancelInfoBtn.addEventListener('click', () => this.cancelCardInfo());
+        this.modeRadios.forEach(radio => {
+            radio.addEventListener('change', (e) => this.handleModeChange(e));
+        });
+    }
+
+    handleModeChange(event) {
+        this.currentMode = event.target.value;
+        this.showStatus(`Mode changed to: ${this.currentMode === 'enter' ? 'Enter Inventory' : 'Ship Out Inventory'}`, 'info');
     }
 
     async handleImageUpload(event) {
@@ -53,10 +63,17 @@ class PSAScanner {
                 if (result.success) {
                     successCount++;
                     console.log(`✅ Success: Found PSA ID ${result.psaId}`);
-                    // Show form for the first successful scan
-                    if (successCount === 1) {
-                        this.showCardInfoForm(result.psaId, result.url);
-                        return; // Stop processing after first success to get user input
+                    
+                    // Handle different modes
+                    if (this.currentMode === 'shipout') {
+                        // Ship out mode - directly add without cost/comments
+                        this.addPSAId(result.psaId, result.url, '', '');
+                    } else {
+                        // Enter inventory mode - show form for the first successful scan
+                        if (successCount === 1) {
+                            this.showCardInfoForm(result.psaId, result.url);
+                            return; // Stop processing after first success to get user input
+                        }
                     }
                 } else {
                     errorDetails.push(`${file.name}: ${result.error}`);
@@ -370,6 +387,7 @@ class PSAScanner {
             // Update existing entry with cost and comments
             this.psaIds[existingIndex].cost = cost;
             this.psaIds[existingIndex].comments = comments;
+            this.psaIds[existingIndex].mode = this.currentMode;
         } else {
             // Add new entry
             const newItem = {
@@ -377,6 +395,7 @@ class PSAScanner {
                 url: url,
                 cost: cost,
                 comments: comments,
+                mode: this.currentMode,
                 timestamp: new Date().toISOString()
             };
             this.psaIds.unshift(newItem);
@@ -448,19 +467,23 @@ class PSAScanner {
                 </div>
             `;
         } else {
-            this.psaList.innerHTML = this.psaIds.map(item => `
-                <div class="psa-item">
+            this.psaList.innerHTML = this.psaIds.map(item => {
+                const mode = item.mode || 'enter'; // Default to 'enter' for backward compatibility
+                return `
+                <div class="psa-item ${mode === 'shipout' ? 'shipout-item' : 'enter-item'}">
                     <div class="psa-details">
-                        <div class="psa-id">PSA ID: ${item.id}</div>
+                        <div class="psa-id">PSA ID: ${item.id} ${mode === 'shipout' ? '🚚' : '📦'}</div>
                         <div class="psa-url">${item.url}</div>
                         ${item.cost ? `<div class="psa-cost">Cost: $${item.cost}</div>` : ''}
                         ${item.comments ? `<div class="psa-comments">Comments: ${item.comments}</div>` : ''}
+                        <div class="psa-mode">Mode: ${mode === 'shipout' ? 'Ship Out' : 'Enter Inventory'}</div>
                     </div>
                     <div class="timestamp">
                         ${new Date(item.timestamp).toLocaleDateString()}
                     </div>
                 </div>
-            `).join('');
+                `;
+            }).join('');
         }
     }
 
@@ -481,14 +504,41 @@ class PSAScanner {
             return;
         }
 
-        const headers = ['PSA_ID', 'URL', 'Cost_USD', 'Comments', 'Scan_Date'];
-        const rows = this.psaIds.map(item => [
-            item.id,
-            item.url,
-            item.cost || '',
-            item.comments || '',
-            new Date(item.timestamp).toLocaleDateString()
-        ]);
+        // Check if we have mixed modes or all ship out
+        const hasShipOutOnly = this.psaIds.every(item => item.mode === 'shipout');
+        const hasEnterOnly = this.psaIds.every(item => item.mode === 'enter');
+        
+        let headers, rows, filename;
+        
+        if (hasShipOutOnly) {
+            // Ship out mode: single column with PSA IDs only
+            headers = ['PSA_ID'];
+            rows = this.psaIds.map(item => [item.id]);
+            filename = `psa-shipout-${new Date().toISOString().split('T')[0]}.csv`;
+        } else if (hasEnterOnly) {
+            // Enter inventory mode: full details
+            headers = ['PSA_ID', 'URL', 'Cost_USD', 'Comments', 'Scan_Date'];
+            rows = this.psaIds.map(item => [
+                item.id,
+                item.url,
+                item.cost || '',
+                item.comments || '',
+                new Date(item.timestamp).toLocaleDateString()
+            ]);
+            filename = `psa-inventory-${new Date().toISOString().split('T')[0]}.csv`;
+        } else {
+            // Mixed mode: include mode column
+            headers = ['PSA_ID', 'Mode', 'URL', 'Cost_USD', 'Comments', 'Scan_Date'];
+            rows = this.psaIds.map(item => [
+                item.id,
+                item.mode || 'enter',
+                item.url,
+                item.cost || '',
+                item.comments || '',
+                new Date(item.timestamp).toLocaleDateString()
+            ]);
+            filename = `psa-mixed-${new Date().toISOString().split('T')[0]}.csv`;
+        }
 
         const csvContent = [headers, ...rows]
             .map(row => row.map(field => `"${field}"`).join(','))
@@ -499,7 +549,7 @@ class PSAScanner {
         
         const link = document.createElement('a');
         link.href = url;
-        link.download = `psa-ids-${new Date().toISOString().split('T')[0]}.csv`;
+        link.download = filename;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
