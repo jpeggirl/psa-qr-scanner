@@ -66,8 +66,8 @@ class PSAScanner {
                     
                     // Handle different modes
                     if (this.currentMode === 'shipout') {
-                        // Ship out mode - directly add without cost/comments
-                        this.addPSAId(result.psaId, result.url, '', '');
+                        // Ship out mode - fetch PSA info and add with price
+                        await this.addPSAIdWithPrice(result.psaId, result.url);
                     } else {
                         // Enter inventory mode - show form for the first successful scan
                         if (successCount === 1) {
@@ -379,6 +379,36 @@ class PSAScanner {
         return null;
     }
 
+    async addPSAIdWithPrice(psaId, url) {
+        try {
+            // Fetch PSA card information from API
+            const response = await fetch('https://api-pull.gacha.game/api/admin/inventory/analyze-single-psa', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-admin-password': 'sleekpokemon25!@#$'
+                },
+                body: JSON.stringify({ psaId })
+            });
+
+            if (response.ok) {
+                const psaData = await response.json();
+                // Add PSA ID with price information
+                this.addPSAId(psaId, url, psaData.value ? `${psaData.value}` : '', `API Data: Status: ${psaData.status || 'N/A'}, NFT ID: ${psaData.nftId || 'N/A'}, Owner: ${psaData.owner || 'N/A'}`);
+                this.showStatus(`PSA ID ${psaId} added with price: $${psaData.value || 'N/A'}`, 'success');
+            } else {
+                // If API fails, add without price
+                this.addPSAId(psaId, url, '', 'API fetch failed');
+                this.showStatus(`PSA ID ${psaId} added (API unavailable)`, 'info');
+            }
+        } catch (error) {
+            console.error('Error fetching PSA data:', error);
+            // If API fails, add without price
+            this.addPSAId(psaId, url, '', 'API fetch error');
+            this.showStatus(`PSA ID ${psaId} added (API error)`, 'info');
+        }
+    }
+
     addPSAId(psaId, url, cost = '', comments = '') {
         // Check if this PSA ID already exists
         const existingIndex = this.psaIds.findIndex(item => item.id === psaId);
@@ -469,12 +499,13 @@ class PSAScanner {
         } else {
             this.psaList.innerHTML = this.psaIds.map(item => {
                 const mode = item.mode || 'enter'; // Default to 'enter' for backward compatibility
+                const costLabel = mode === 'shipout' ? 'Value' : 'Cost';
                 return `
                 <div class="psa-item ${mode === 'shipout' ? 'shipout-item' : 'enter-item'}">
                     <div class="psa-details">
                         <div class="psa-id">PSA ID: ${item.id} ${mode === 'shipout' ? '🚚' : '📦'}</div>
                         <div class="psa-url">${item.url}</div>
-                        ${item.cost ? `<div class="psa-cost">Cost: $${item.cost}</div>` : ''}
+                        ${item.cost ? `<div class="psa-cost ${mode === 'shipout' ? 'psa-value' : ''}">${costLabel}: $${item.cost}</div>` : ''}
                         ${item.comments ? `<div class="psa-comments">Comments: ${item.comments}</div>` : ''}
                         <div class="psa-mode">Mode: ${mode === 'shipout' ? 'Ship Out' : 'Enter Inventory'}</div>
                     </div>
