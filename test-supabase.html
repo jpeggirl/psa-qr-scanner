@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Supabase Test</title>
+</head>
+<body>
+    <h1>Supabase Connection Test</h1>
+    <div id="status">Testing...</div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script>
+        console.log('=== SUPABASE TEST ===');
+        
+        setTimeout(() => {
+            const statusDiv = document.getElementById('status');
+            
+            console.log('window.supabase:', typeof window.supabase);
+            console.log('window.PSADatabase:', typeof window.PSADatabase);
+            
+            if (typeof window.supabase === 'undefined') {
+                statusDiv.innerHTML = '❌ Supabase client not loaded';
+                statusDiv.style.color = 'red';
+                return;
+            }
+            
+            if (typeof window.PSADatabase === 'undefined') {
+                statusDiv.innerHTML = '❌ PSADatabase class not loaded';
+                statusDiv.style.color = 'red';
+                return;
+            }
+            
+            // Test database connection
+            try {
+                const db = new window.PSADatabase();
+                db.getAllCards().then(cards => {
+                    statusDiv.innerHTML = `✅ Supabase connected! Found ${cards.length} cards`;
+                    statusDiv.style.color = 'green';
+                    console.log('Database test successful:', cards);
+                }).catch(error => {
+                    statusDiv.innerHTML = `❌ Database error: ${error.message}`;
+                    statusDiv.style.color = 'red';
+                    console.error('Database error:', error);
+                });
+            } catch (error) {
+                statusDiv.innerHTML = `❌ Connection error: ${error.message}`;
+                statusDiv.style.color = 'red';
+                console.error('Connection error:', error);
+            }
+        }, 500);
+    </script>
+</body>
+</html>

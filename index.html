@@ -6,6 +6,7 @@
     <title>PSA Card QR Scanner</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
     <div class="container">
@@ -65,18 +66,94 @@
                 </div>
             </div>
 
-            <div class="results-section">
+            <div class="view-navigation">
+                <div class="nav-buttons">
+                    <button id="scanner-view-btn" class="nav-btn active">📱 Scanner</button>
+                    <button id="shipping-view-btn" class="nav-btn">📦 Shipping</button>
+                    <button id="history-view-btn" class="nav-btn">📋 History</button>
+                </div>
+            </div>
+
+            <div class="results-section" id="scanner-section">
                 <div class="results-header">
                     <h2>Scanned PSA IDs (<span id="count">0</span>)</h2>
                     <div class="action-buttons">
-                        <button id="clear-btn" class="action-btn clear-btn">🗑️ Clear All</button>
                         <button id="export-btn" class="action-btn export-btn">📊 Export CSV</button>
+                        <button id="clear-btn" class="action-btn clear-btn">🗑️ Clear All</button>
+                        <button id="select-all-btn" class="action-btn select-btn" style="display: none;">☑️ Select All</button>
+                        <button id="prepare-ship-btn" class="action-btn ship-btn" style="display: none;">🚢 Prepare Shipping</button>
                     </div>
                 </div>
                 
                 <div class="psa-list" id="psa-list">
                     <div class="empty-state">
                         <p>No PSA IDs scanned yet. Upload or capture PSA card images to get started.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="results-section" id="shipping-section" style="display: none;">
+                <div class="results-header">
+                    <h2>Prepare to Ship (<span id="shipping-count">0</span>)</h2>
+                    <div class="action-buttons">
+                        <button id="ship-now-btn" class="action-btn ship-now-btn">🚚 Ship Now</button>
+                        <button id="remove-from-shipping-btn" class="action-btn remove-btn">❌ Remove from Shipping</button>
+                    </div>
+                </div>
+                
+                <div class="psa-list" id="shipping-list">
+                    <div class="empty-state">
+                        <p>No cards prepared for shipping yet. Select cards from Scanner view to add them here.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="results-section" id="history-section" style="display: none;">
+                <div class="results-header">
+                    <h2>Shipping History (<span id="history-count">0</span>)</h2>
+                    <div class="action-buttons">
+                        <button id="export-history-btn" class="action-btn export-btn">📊 Export History</button>
+                    </div>
+                </div>
+                
+                <div class="psa-list" id="history-list">
+                    <div class="empty-state">
+                        <p>No shipped cards yet.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="shipping-modal" id="shipping-modal" style="display: none;">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>Add Tracking Information</h3>
+                        <button class="close-modal" id="close-modal">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="shipping-to-input">Shipping to who?</label>
+                            <input type="text" id="shipping-to-input" placeholder="Enter recipient name (e.g., Dyli, Customer Name, etc.)" value="Dyli">
+                        </div>
+                        <div class="form-group">
+                            <label for="tracking-input">Tracking Number:</label>
+                            <input type="text" id="tracking-input" placeholder="Enter tracking number">
+                        </div>
+                        <div class="form-group">
+                            <label for="carrier-select">Carrier:</label>
+                            <select id="carrier-select">
+                                <option value="">Select carrier</option>
+                                <option value="UPS">UPS</option>
+                                <option value="FedEx">FedEx</option>
+                                <option value="USPS">USPS</option>
+                                <option value="DHL">DHL</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div id="selected-cards-info"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button id="confirm-shipping-btn" class="action-btn ship-confirm-btn">🚚 Confirm Shipping</button>
+                        <button id="cancel-shipping-btn" class="action-btn cancel-btn">❌ Cancel</button>
                     </div>
                 </div>
             </div>
@@ -89,6 +166,7 @@
         </footer>
     </div>
 
+    <script src="supabase-config.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

@@ -1,10 +1,47 @@
 class PSAScanner {
     constructor() {
-        this.psaIds = this.loadPSAIds();
+        this.psaIds = [];
         this.pendingPSAData = null;
         this.currentMode = 'enter'; // 'enter' or 'shipout'
+        this.currentView = 'scanner'; // 'scanner', 'shipping', 'history'
+        this.selectedCards = new Set();
+        this.database = null;
+        this.isLoading = false;
         this.initializeElements();
         this.bindEvents();
+        this.initializeDatabase();
+    }
+
+    async initializeDatabase() {
+        try {
+            // Debug logging
+            console.log('Checking Supabase availability...');
+            console.log('window.supabase:', typeof window.supabase);
+            console.log('window.PSADatabase:', typeof window.PSADatabase);
+            
+            // Wait for Supabase to be available
+            if (typeof window.supabase === 'undefined' || typeof window.PSADatabase === 'undefined') {
+                console.warn('Supabase not available, falling back to localStorage');
+                this.psaIds = this.loadPSAIdsFromLocalStorage();
+                this.updateUI();
+                return;
+            }
+
+            this.database = new window.PSADatabase();
+            
+            // Load existing data from database
+            await this.loadPSAIdsFromDatabase();
+            
+            // Set up real-time subscriptions
+            this.setupRealtimeSubscription();
+            
+            this.showStatus('Connected to database', 'success');
+        } catch (error) {
+            console.error('Database initialization failed:', error);
+            this.showStatus('Database connection failed, using local storage', 'error');
+            this.psaIds = this.loadPSAIdsFromLocalStorage();
+        }
+        
         this.updateUI();
     }
 
@@ -25,6 +62,37 @@ class PSAScanner {
         this.saveInfoBtn = document.getElementById('save-info-btn');
         this.cancelInfoBtn = document.getElementById('cancel-info-btn');
         this.modeRadios = document.querySelectorAll('input[name="mode"]');
+        
+        // Navigation elements
+        this.scannerViewBtn = document.getElementById('scanner-view-btn');
+        this.shippingViewBtn = document.getElementById('shipping-view-btn');
+        this.historyViewBtn = document.getElementById('history-view-btn');
+        
+        // Shipping elements
+        this.selectAllBtn = document.getElementById('select-all-btn');
+        this.prepareShipBtn = document.getElementById('prepare-ship-btn');
+        this.shippingSection = document.getElementById('shipping-section');
+        this.historySection = document.getElementById('history-section');
+        this.scannerSection = document.getElementById('scanner-section');
+        this.shippingList = document.getElementById('shipping-list');
+        this.historyList = document.getElementById('history-list');
+        this.shippingCount = document.getElementById('shipping-count');
+        this.historyCount = document.getElementById('history-count');
+        
+        // Shipping modal elements
+        this.shippingModal = document.getElementById('shipping-modal');
+        this.closeModal = document.getElementById('close-modal');
+        this.shippingToInput = document.getElementById('shipping-to-input');
+        this.trackingInput = document.getElementById('tracking-input');
+        this.carrierSelect = document.getElementById('carrier-select');
+        this.confirmShippingBtn = document.getElementById('confirm-shipping-btn');
+        this.cancelShippingBtn = document.getElementById('cancel-shipping-btn');
+        this.selectedCardsInfo = document.getElementById('selected-cards-info');
+        
+        // Shipping view buttons
+        this.shipNowBtn = document.getElementById('ship-now-btn');
+        this.removeFromShippingBtn = document.getElementById('remove-from-shipping-btn');
+        this.exportHistoryBtn = document.getElementById('export-history-btn');
     }
 
     bindEvents() {
@@ -37,11 +105,276 @@ class PSAScanner {
         this.modeRadios.forEach(radio => {
             radio.addEventListener('change', (e) => this.handleModeChange(e));
         });
+        
+        // Navigation events
+        this.scannerViewBtn.addEventListener('click', () => this.switchView('scanner'));
+        this.shippingViewBtn.addEventListener('click', () => this.switchView('shipping'));
+        this.historyViewBtn.addEventListener('click', () => this.switchView('history'));
+        
+        // Card selection events
+        this.selectAllBtn.addEventListener('click', () => this.selectAllCards());
+        this.prepareShipBtn.addEventListener('click', () => this.prepareSelectedCardsForShipping());
+        
+        // Shipping events
+        this.shipNowBtn.addEventListener('click', () => this.showShippingModal());
+        this.removeFromShippingBtn.addEventListener('click', () => this.removeFromShipping());
+        this.exportHistoryBtn.addEventListener('click', () => this.exportShippingHistory());
+        
+        // Modal events
+        this.closeModal.addEventListener('click', () => this.hideShippingModal());
+        this.confirmShippingBtn.addEventListener('click', () => this.confirmShipping());
+        this.cancelShippingBtn.addEventListener('click', () => this.hideShippingModal());
+        
+        // Delegate card checkbox events
+        document.addEventListener('change', (e) => {
+            if (e.target.classList.contains('card-checkbox')) {
+                this.handleCardSelection(e);
+            }
+        });
+        
+        // Close modal when clicking outside
+        this.shippingModal.addEventListener('click', (e) => {
+            if (e.target === this.shippingModal) {
+                this.hideShippingModal();
+            }
+        });
     }
 
     handleModeChange(event) {
         this.currentMode = event.target.value;
         this.showStatus(`Mode changed to: ${this.currentMode === 'enter' ? 'Enter Inventory' : 'Ship Out Inventory'}`, 'info');
+        this.updateUI();
+    }
+    
+    // Navigation methods
+    switchView(viewName) {
+        this.currentView = viewName;
+        
+        // Update nav button states
+        document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(`${viewName}-view-btn`).classList.add('active');
+        
+        // Show/hide sections
+        this.scannerSection.style.display = viewName === 'scanner' ? 'block' : 'none';
+        this.shippingSection.style.display = viewName === 'shipping' ? 'block' : 'none';
+        this.historySection.style.display = viewName === 'history' ? 'block' : 'none';
+        
+        // Update the appropriate view
+        this.updateUI();
+    }
+    
+    // Card selection methods
+    handleCardSelection(event) {
+        const index = parseInt(event.target.dataset.index);
+        if (event.target.checked) {
+            this.selectedCards.add(index);
+        } else {
+            this.selectedCards.delete(index);
+        }
+        this.updateUI();
+    }
+    
+    selectAllCards() {
+        const shipoutCards = this.psaIds
+            .map((item, index) => ({ item, index }))
+            .filter(({ item }) => item.mode === 'shipout');
+        
+        if (this.selectedCards.size === shipoutCards.length) {
+            // If all are selected, deselect all
+            this.selectedCards.clear();
+        } else {
+            // Select all eligible cards
+            shipoutCards.forEach(({ index }) => this.selectedCards.add(index));
+        }
+        this.updateUI();
+    }
+    
+    // Shipping workflow methods
+    async prepareSelectedCardsForShipping() {
+        if (this.selectedCards.size === 0) {
+            this.showStatus('Please select at least one card to prepare for shipping', 'error');
+            return;
+        }
+        
+        try {
+            this.setLoading(true);
+            let movedCount = 0;
+            
+            for (const index of this.selectedCards) {
+                if (this.psaIds[index] && this.psaIds[index].mode === 'shipout') {
+                    const psaId = this.psaIds[index].id;
+                    const updates = { shippingStatus: 'prepare_to_ship' };
+                    
+                    if (this.database) {
+                        await this.updatePSAIdInDatabase(psaId, updates);
+                    }
+                    
+                    this.psaIds[index].shippingStatus = 'prepare_to_ship';
+                    movedCount++;
+                }
+            }
+            
+            if (!this.database) {
+                this.savePSAIdsToLocalStorage();
+            }
+            
+            this.selectedCards.clear();
+            this.updateUI();
+            this.showStatus(`${movedCount} card(s) prepared for shipping`, 'success');
+        } catch (error) {
+            console.error('Error preparing cards for shipping:', error);
+            this.showStatus('Error preparing cards for shipping', 'error');
+        } finally {
+            this.setLoading(false);
+        }
+    }
+    
+    removeFromShipping() {
+        const shippingCards = this.getShippingCards();
+        const selectedIndices = Array.from(this.selectedCards)
+            .filter(index => this.psaIds[index] && this.psaIds[index].shippingStatus === 'prepare_to_ship');
+        
+        if (selectedIndices.length === 0) {
+            this.showStatus('Please select cards to remove from shipping', 'error');
+            return;
+        }
+        
+        selectedIndices.forEach(index => {
+            this.psaIds[index].shippingStatus = 'scanned';
+        });
+        
+        this.selectedCards.clear();
+        this.savePSAIds();
+        this.updateUI();
+        this.showStatus(`${selectedIndices.length} card(s) removed from shipping`, 'success');
+    }
+    
+    showShippingModal() {
+        const shippingCards = this.getShippingCards();
+        if (shippingCards.length === 0) {
+            this.showStatus('No cards ready to ship', 'error');
+            return;
+        }
+        
+        // Show selected cards info
+        this.selectedCardsInfo.innerHTML = `
+            <h4>Cards to Ship (${shippingCards.length}):</h4>
+            <ul>
+                ${shippingCards.map(card => `<li>PSA ID: ${card.id} - $${card.cost || 'N/A'}</li>`).join('')}
+            </ul>
+        `;
+        
+        this.shippingModal.style.display = 'flex';
+        this.trackingInput.focus();
+    }
+    
+    hideShippingModal() {
+        this.shippingModal.style.display = 'none';
+        this.shippingToInput.value = 'Dyli'; // Reset to default
+        this.trackingInput.value = '';
+        this.carrierSelect.value = '';
+    }
+    
+    async confirmShipping() {
+        const shippingTo = this.shippingToInput.value.trim();
+        const trackingNumber = this.trackingInput.value.trim();
+        const carrier = this.carrierSelect.value;
+        
+        if (!shippingTo) {
+            this.showStatus('Please enter who you are shipping to', 'error');
+            return;
+        }
+        
+        if (!trackingNumber) {
+            this.showStatus('Please enter a tracking number', 'error');
+            return;
+        }
+        
+        if (!carrier) {
+            this.showStatus('Please select a carrier', 'error');
+            return;
+        }
+        
+        try {
+            this.setLoading(true);
+            const shippingCards = this.getShippingCards();
+            const shippedDate = new Date().toISOString();
+            
+            for (const card of shippingCards) {
+                const updates = {
+                    shippingStatus: 'shipped',
+                    shippingTo: shippingTo,
+                    trackingNumber: trackingNumber,
+                    carrier: carrier,
+                    shippedDate: shippedDate
+                };
+                
+                if (this.database) {
+                    await this.updatePSAIdInDatabase(card.id, updates);
+                }
+                
+                // Update local array
+                Object.assign(card, updates);
+            }
+            
+            if (!this.database) {
+                this.savePSAIdsToLocalStorage();
+            }
+            
+            this.hideShippingModal();
+            this.updateUI();
+            this.showStatus(`${shippingCards.length} card(s) shipped to ${shippingTo} with tracking: ${trackingNumber}`, 'success');
+        } catch (error) {
+            console.error('Error confirming shipping:', error);
+            this.showStatus('Error confirming shipping', 'error');
+        } finally {
+            this.setLoading(false);
+        }
+    }
+    
+    // Helper methods
+    getShippingCards() {
+        return this.psaIds.filter(card => card.shippingStatus === 'prepare_to_ship');
+    }
+    
+    getShippedCards() {
+        return this.psaIds.filter(card => card.shippingStatus === 'shipped');
+    }
+    
+    exportShippingHistory() {
+        const shippedCards = this.getShippedCards();
+        if (shippedCards.length === 0) {
+            this.showStatus('No shipped cards to export', 'error');
+            return;
+        }
+        
+        const headers = ['PSA_ID', 'Value_USD', 'Shipped_To', 'Tracking_Number', 'Carrier', 'Shipped_Date', 'Comments'];
+        const rows = shippedCards.map(card => [
+            card.id,
+            card.cost || '',
+            card.shippingTo || '',
+            card.trackingNumber || '',
+            card.carrier || '',
+            card.shippedDate ? new Date(card.shippedDate).toLocaleDateString() : '',
+            card.comments || ''
+        ]);
+        
+        const csvContent = [headers, ...rows]
+            .map(row => row.map(field => `"${field}"`).join(','))
+            .join('\n');
+        
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `psa-shipping-history-${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        window.URL.revokeObjectURL(url);
+        this.showStatus(`Exported ${shippedCards.length} shipped cards to CSV`, 'success');
     }
 
     async handleImageUpload(event) {
@@ -409,32 +742,124 @@ class PSAScanner {
         }
     }
 
-    addPSAId(psaId, url, cost = '', comments = '') {
-        // Check if this PSA ID already exists
-        const existingIndex = this.psaIds.findIndex(item => item.id === psaId);
-        
-        if (existingIndex !== -1) {
-            // Update existing entry with cost and comments
-            this.psaIds[existingIndex].cost = cost;
-            this.psaIds[existingIndex].comments = comments;
-            this.psaIds[existingIndex].mode = this.currentMode;
-        } else {
-            // Add new entry
-            const newItem = {
-                id: psaId,
-                url: url,
-                cost: cost,
-                comments: comments,
-                mode: this.currentMode,
-                timestamp: new Date().toISOString()
-            };
-            this.psaIds.unshift(newItem);
+    async addPSAId(psaId, url, cost = '', comments = '') {
+        try {
+            // Check if this PSA ID already exists
+            const existingIndex = this.psaIds.findIndex(item => item.id === psaId);
+            
+            if (existingIndex !== -1) {
+                // Update existing entry
+                const updates = {
+                    cost: cost,
+                    comments: comments,
+                    mode: this.currentMode
+                };
+                
+                if (this.database) {
+                    await this.updatePSAIdInDatabase(psaId, updates);
+                    // Update local array
+                    Object.assign(this.psaIds[existingIndex], updates);
+                } else {
+                    Object.assign(this.psaIds[existingIndex], updates);
+                    this.savePSAIdsToLocalStorage();
+                }
+            } else {
+                // Add new entry
+                const newItem = {
+                    id: psaId,
+                    url: url,
+                    cost: cost,
+                    comments: comments,
+                    mode: this.currentMode,
+                    timestamp: new Date().toISOString(),
+                    shippingStatus: 'scanned',
+                    selectedForShipping: false,
+                    trackingNumber: '',
+                    shippedDate: null,
+                    carrier: '',
+                    shippingTo: ''
+                };
+                
+                if (this.database) {
+                    const savedCard = await this.savePSAIdToDatabase(newItem);
+                    this.psaIds.unshift(savedCard);
+                } else {
+                    this.psaIds.unshift(newItem);
+                    this.savePSAIdsToLocalStorage();
+                }
+            }
+        } catch (error) {
+            console.error('Error adding/updating PSA ID:', error);
+            this.showStatus('Error saving card data', 'error');
         }
-
-        this.savePSAIds();
     }
 
-    loadPSAIds() {
+    // Database methods
+    async loadPSAIdsFromDatabase() {
+        try {
+            this.setLoading(true);
+            const cards = await this.database.getAllCards();
+            this.psaIds = cards;
+            console.log(`Loaded ${cards.length} cards from database`);
+        } catch (error) {
+            console.error('Failed to load from database:', error);
+            throw error;
+        } finally {
+            this.setLoading(false);
+        }
+    }
+
+    async savePSAIdToDatabase(cardData) {
+        try {
+            if (!this.database) {
+                this.savePSAIdsToLocalStorage();
+                return;
+            }
+
+            const savedCard = await this.database.addCard(cardData);
+            console.log('Card saved to database:', savedCard.id);
+            return savedCard;
+        } catch (error) {
+            console.error('Failed to save to database:', error);
+            this.savePSAIdsToLocalStorage();
+            throw error;
+        }
+    }
+
+    async updatePSAIdInDatabase(psaId, updates) {
+        try {
+            if (!this.database) {
+                this.savePSAIdsToLocalStorage();
+                return;
+            }
+
+            const updatedCard = await this.database.updateCard(psaId, updates);
+            console.log('Card updated in database:', psaId);
+            return updatedCard;
+        } catch (error) {
+            console.error('Failed to update in database:', error);
+            this.savePSAIdsToLocalStorage();
+            throw error;
+        }
+    }
+
+    async deletePSAIdFromDatabase(psaId) {
+        try {
+            if (!this.database) {
+                this.savePSAIdsToLocalStorage();
+                return;
+            }
+
+            await this.database.deleteCard(psaId);
+            console.log('Card deleted from database:', psaId);
+        } catch (error) {
+            console.error('Failed to delete from database:', error);
+            throw error;
+        }
+    }
+
+    // Fallback localStorage methods
+    loadPSAIdsFromLocalStorage() {
         try {
             const stored = localStorage.getItem('psa-scanner-ids');
             return stored ? JSON.parse(stored) : [];
@@ -443,12 +868,30 @@ class PSAScanner {
         }
     }
 
-    savePSAIds() {
+    savePSAIdsToLocalStorage() {
         try {
             localStorage.setItem('psa-scanner-ids', JSON.stringify(this.psaIds));
         } catch (error) {
-            console.error('Failed to save PSA IDs:', error);
+            console.error('Failed to save PSA IDs to localStorage:', error);
         }
+    }
+
+    setLoading(loading) {
+        this.isLoading = loading;
+        // You can add loading indicators here if needed
+        if (loading) {
+            this.showStatus('Loading...', 'info');
+        }
+    }
+
+    setupRealtimeSubscription() {
+        if (!this.database) return;
+
+        this.realtimeSubscription = this.database.subscribeToChanges((payload) => {
+            console.log('Real-time update:', payload);
+            // Refresh data when changes occur from other clients
+            this.loadPSAIdsFromDatabase();
+        });
     }
 
     showCardInfoForm(psaId, url) {
@@ -488,44 +931,221 @@ class PSAScanner {
     }
 
     updateUI() {
+        // Update main scanner view
+        this.updateScannerView();
+        
+        // Update shipping view
+        this.updateShippingView();
+        
+        // Update history view
+        this.updateHistoryView();
+        
+        // Show/hide shipping controls based on current mode and view
+        this.updateShippingControls();
+    }
+    
+    updateScannerView() {
         this.countSpan.textContent = this.psaIds.length;
-
+        
         if (this.psaIds.length === 0) {
             this.psaList.innerHTML = `
                 <div class="empty-state">
                     <p>No PSA IDs scanned yet. Upload or capture PSA card images to get started.</p>
                 </div>
             `;
-        } else {
-            this.psaList.innerHTML = this.psaIds.map(item => {
-                const mode = item.mode || 'enter'; // Default to 'enter' for backward compatibility
-                const costLabel = mode === 'shipout' ? 'Value' : 'Cost';
-                return `
-                <div class="psa-item ${mode === 'shipout' ? 'shipout-item' : 'enter-item'}">
-                    <div class="psa-details">
-                        <div class="psa-id">PSA ID: ${item.id} ${mode === 'shipout' ? '🚚' : '📦'}</div>
-                        <div class="psa-url">${item.url}</div>
-                        ${item.cost ? `<div class="psa-cost ${mode === 'shipout' ? 'psa-value' : ''}">${costLabel}: $${item.cost}</div>` : ''}
-                        ${item.comments ? `<div class="psa-comments">Comments: ${item.comments}</div>` : ''}
-                        <div class="psa-mode">Mode: ${mode === 'shipout' ? 'Ship Out' : 'Enter Inventory'}</div>
+            return;
+        }
+        
+        // Show only cards that haven't been moved to shipping (scanned status only)
+        const scannerCards = this.psaIds.filter(item => 
+            item.shippingStatus === 'scanned'
+        );
+        
+        if (scannerCards.length === 0 && this.psaIds.length > 0) {
+            this.psaList.innerHTML = `
+                <div class="empty-state">
+                    <p>All scanned cards have been moved to shipping. Switch to Shipping or History view to see them.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.psaList.innerHTML = scannerCards.map((item, originalIndex) => {
+            const actualIndex = this.psaIds.indexOf(item);
+            const mode = item.mode || 'enter';
+            const costLabel = mode === 'shipout' ? 'Value' : 'Cost';
+            const shippingStatus = item.shippingStatus || 'scanned';
+            const statusIcon = this.getShippingStatusIcon(shippingStatus);
+            const showCheckbox = mode === 'shipout' && this.currentView === 'scanner';
+            
+            return `
+            <div class="psa-item ${mode === 'shipout' ? 'shipout-item' : 'enter-item'} status-${shippingStatus}" data-index="${actualIndex}">
+                ${showCheckbox ? `
+                <div class="card-selector">
+                    <input type="checkbox" class="card-checkbox" data-index="${actualIndex}" ${this.selectedCards.has(actualIndex) ? 'checked' : ''}>
+                </div>
+                ` : ''}
+                <div class="psa-details">
+                    <div class="psa-id">
+                        PSA ID: ${item.id} ${mode === 'shipout' ? '🚚' : '📦'} ${statusIcon}
+                        ${item.trackingNumber ? `<span class="tracking-info">📋 ${item.trackingNumber}</span>` : ''}
                     </div>
-                    <div class="timestamp">
-                        ${new Date(item.timestamp).toLocaleDateString()}
+                    <div class="psa-url">${item.url}</div>
+                    ${item.cost ? `<div class="psa-cost ${mode === 'shipout' ? 'psa-value' : ''}">${costLabel}: $${item.cost}</div>` : ''}
+                    ${item.comments ? `<div class="psa-comments">Comments: ${item.comments}</div>` : ''}
+                    <div class="psa-status">
+                        <span class="psa-mode">Mode: ${mode === 'shipout' ? 'Ship Out' : 'Enter Inventory'}</span>
+                        <span class="shipping-status">Status: ${this.getShippingStatusText(shippingStatus)}</span>
+                        ${item.carrier ? `<span class="carrier-info">📦 ${item.carrier}</span>` : ''}
                     </div>
                 </div>
-                `;
-            }).join('');
+                <div class="timestamp">
+                    ${new Date(item.timestamp).toLocaleDateString()}
+                    ${item.shippedDate ? `<br><small>Shipped: ${new Date(item.shippedDate).toLocaleDateString()}</small>` : ''}
+                </div>
+            </div>
+            `;
+        }).join('');
+    }
+    
+    updateShippingView() {
+        // Only show cards in "prepare_to_ship" status, not shipped cards
+        const shippingCards = this.getShippingCards();
+        this.shippingCount.textContent = shippingCards.length;
+        
+        if (shippingCards.length === 0) {
+            this.shippingList.innerHTML = `
+                <div class="empty-state">
+                    <p>No cards prepared for shipping yet. Select cards from Scanner view to add them here.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.shippingList.innerHTML = shippingCards.map(item => {
+            const actualIndex = this.psaIds.indexOf(item);
+            return `
+            <div class="psa-item shipout-item status-prepare_to_ship" data-index="${actualIndex}">
+                <div class="card-selector">
+                    <input type="checkbox" class="card-checkbox" data-index="${actualIndex}" ${this.selectedCards.has(actualIndex) ? 'checked' : ''}>
+                </div>
+                <div class="psa-details">
+                    <div class="psa-id">
+                        PSA ID: ${item.id} 🚚 📦
+                    </div>
+                    <div class="psa-url">${item.url}</div>
+                    ${item.cost ? `<div class="psa-cost psa-value">Value: $${item.cost}</div>` : ''}
+                    ${item.comments ? `<div class="psa-comments">Comments: ${item.comments}</div>` : ''}
+                    <div class="psa-status">
+                        <span class="shipping-status">Status: Ready to Ship</span>
+                    </div>
+                </div>
+                <div class="timestamp">
+                    ${new Date(item.timestamp).toLocaleDateString()}
+                </div>
+            </div>
+            `;
+        }).join('');
+    }
+    
+    updateHistoryView() {
+        const shippedCards = this.getShippedCards();
+        this.historyCount.textContent = shippedCards.length;
+        
+        if (shippedCards.length === 0) {
+            this.historyList.innerHTML = `
+                <div class="empty-state">
+                    <p>No shipped cards yet.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.historyList.innerHTML = shippedCards.map(item => `
+            <div class="psa-item shipout-item status-shipped">
+                <div class="psa-details">
+                    <div class="psa-id">
+                        PSA ID: ${item.id} 🚚 ✅
+                        <span class="tracking-info">📋 ${item.trackingNumber}</span>
+                    </div>
+                    <div class="psa-url">${item.url}</div>
+                    ${item.cost ? `<div class="psa-cost psa-value">Value: $${item.cost}</div>` : ''}
+                    ${item.comments ? `<div class="psa-comments">Comments: ${item.comments}</div>` : ''}
+                    <div class="psa-status">
+                        <span class="shipping-status">Status: Shipped</span>
+                        ${item.shippingTo ? `<span class="shipping-to-info">👤 Shipped to: ${item.shippingTo}</span>` : ''}
+                        <span class="carrier-info">📦 ${item.carrier}</span>
+                    </div>
+                </div>
+                <div class="timestamp">
+                    Scanned: ${new Date(item.timestamp).toLocaleDateString()}
+                    <br><small>Shipped: ${new Date(item.shippedDate).toLocaleDateString()}</small>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    getShippingStatusIcon(status) {
+        const icons = {
+            'scanned': '📍',
+            'prepare_to_ship': '📦',
+            'shipped': '🚚',
+            'delivered': '✅'
+        };
+        return icons[status] || '📍';
+    }
+
+    getShippingStatusText(status) {
+        const statusTexts = {
+            'scanned': 'Scanned',
+            'prepare_to_ship': 'Ready to Ship',
+            'shipped': 'Shipped',
+            'delivered': 'Delivered'
+        };
+        return statusTexts[status] || 'Scanned';
+    }
+
+    updateShippingControls() {
+        const selectAllBtn = document.getElementById('select-all-btn');
+        const prepareShipBtn = document.getElementById('prepare-ship-btn');
+        
+        if (this.currentMode === 'shipout' && this.currentView === 'scanner') {
+            // Always show shipping controls in shipout mode, regardless of shipping status
+            const shipoutCards = this.psaIds.filter(item => item.mode === 'shipout');
+            if (shipoutCards.length > 0) {
+                selectAllBtn.style.display = 'inline-block';
+                prepareShipBtn.style.display = 'inline-block';
+            } else {
+                selectAllBtn.style.display = 'none';
+                prepareShipBtn.style.display = 'none';
+            }
+        } else {
+            selectAllBtn.style.display = 'none';
+            prepareShipBtn.style.display = 'none';
         }
     }
 
-    clearAllPSAIds() {
+    async clearAllPSAIds() {
         if (this.psaIds.length === 0) return;
         
         if (confirm(`Are you sure you want to clear all ${this.psaIds.length} PSA IDs?`)) {
-            this.psaIds = [];
-            this.savePSAIds();
-            this.updateUI();
-            this.showStatus('All PSA IDs cleared', 'info');
+            try {
+                this.setLoading(true);
+                
+                if (this.database) {
+                    await this.database.clearAllCards();
+                }
+                
+                this.psaIds = [];
+                this.savePSAIdsToLocalStorage(); // Also clear localStorage
+                this.updateUI();
+                this.showStatus('All PSA IDs cleared', 'info');
+            } catch (error) {
+                console.error('Error clearing all PSA IDs:', error);
+                this.showStatus('Error clearing PSA IDs', 'error');
+            } finally {
+                this.setLoading(false);
+            }
         }
     }
 
@@ -602,5 +1222,8 @@ class PSAScanner {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    new PSAScanner();
+    // Wait a bit for all scripts to load
+    setTimeout(() => {
+        new PSAScanner();
+    }, 100);
 });
