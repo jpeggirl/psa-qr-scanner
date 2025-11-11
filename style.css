@@ -272,9 +272,27 @@ main {
     gap: 15px;
 }
 
+.header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
 .results-header h2 {
     color: #333;
     font-size: 1.5rem;
+    margin: 0;
+}
+
+.selection-counter {
+    font-size: 0.9rem;
+    color: #667eea;
+    font-weight: 600;
+    background: #f0f4ff;
+    padding: 4px 8px;
+    border-radius: 6px;
+    display: inline-block;
+    width: fit-content;
 }
 
 .action-buttons {
@@ -317,6 +335,29 @@ main {
     border-radius: 12px;
     padding: 20px;
     min-height: 150px;
+    max-height: 500px;
+    overflow-y: auto;
+    border: 1px solid #e9ecef;
+}
+
+/* Custom scrollbar styling */
+.psa-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.psa-list::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+.psa-list::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+    transition: background 0.3s ease;
+}
+
+.psa-list::-webkit-scrollbar-thumb:hover {
+    background: #a1a1a1;
 }
 
 .empty-state {
@@ -727,6 +768,52 @@ main {
         display: block;
         margin: 5px 0 0 0;
     }
+}
+
+/* Loading Overlay */
+.loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+    backdrop-filter: blur(2px);
+}
+
+.loading-content {
+    background: white;
+    border-radius: 12px;
+    padding: 30px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    min-width: 200px;
+}
+
+.loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #667eea;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 15px auto;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.loading-text {
+    color: #333;
+    font-weight: 600;
+    font-size: 1rem;
+    margin: 0;
 }
 
 footer {

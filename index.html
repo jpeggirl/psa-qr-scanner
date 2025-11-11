@@ -16,22 +16,6 @@
         </header>
 
         <main>
-            <div class="mode-selection">
-                <h3>Select Mode</h3>
-                <div class="mode-options">
-                    <label class="mode-option">
-                        <input type="radio" name="mode" value="enter" checked>
-                        <span class="mode-label">📦 Enter Inventory</span>
-                        <p class="mode-description">Scan cards and enter cost/comments</p>
-                    </label>
-                    <label class="mode-option">
-                        <input type="radio" name="mode" value="shipout">
-                        <span class="mode-label">🚚 Ship Out Inventory</span>
-                        <p class="mode-description">Quick scan without cost/comments</p>
-                    </label>
-                </div>
-            </div>
-
             <div class="upload-section">
                 <div class="upload-options">
                     <label for="camera-input" class="upload-btn camera-btn">
@@ -76,12 +60,20 @@
 
             <div class="results-section" id="scanner-section">
                 <div class="results-header">
-                    <h2>Scanned PSA IDs (<span id="count">0</span>)</h2>
+                    <div class="header-info">
+                        <h2>Scanned PSA IDs (<span id="count">0</span>)</h2>
+                        <div id="selection-counter" class="selection-counter" style="display: none;">
+                            <span id="selected-count">0</span> selected
+                        </div>
+                    </div>
                     <div class="action-buttons">
                         <button id="export-btn" class="action-btn export-btn">📊 Export CSV</button>
                         <button id="clear-btn" class="action-btn clear-btn">🗑️ Clear All</button>
+                        <button id="update-prices-btn" class="action-btn update-btn" style="display: none;">💰 Update Prices</button>
                         <button id="select-all-btn" class="action-btn select-btn" style="display: none;">☑️ Select All</button>
-                        <button id="prepare-ship-btn" class="action-btn ship-btn" style="display: none;">🚢 Prepare Shipping</button>
+                        <button id="delete-selected-btn" class="action-btn delete-btn" style="display: none;">🗑️ Delete Selected</button>
+                        <button id="enter-inventory-btn" class="action-btn enter-btn" style="display: none;">📦 Enter Inventory</button>
+                        <button id="ship-out-btn" class="action-btn ship-btn" style="display: none;">🚚 Ship Out</button>
                     </div>
                 </div>
                 
@@ -96,6 +88,7 @@
                 <div class="results-header">
                     <h2>Prepare to Ship (<span id="shipping-count">0</span>)</h2>
                     <div class="action-buttons">
+                        <button id="shipping-select-all-btn" class="action-btn select-btn" style="display: none;">☑️ Select All</button>
                         <button id="ship-now-btn" class="action-btn ship-now-btn">🚚 Ship Now</button>
                         <button id="remove-from-shipping-btn" class="action-btn remove-btn">❌ Remove from Shipping</button>
                     </div>
@@ -159,6 +152,13 @@
             </div>
 
             <div class="status-message" id="status-message"></div>
+            
+            <div class="loading-overlay" id="loading-overlay" style="display: none;">
+                <div class="loading-content">
+                    <div class="loading-spinner"></div>
+                    <div class="loading-text" id="loading-text">Processing...</div>
+                </div>
+            </div>
         </main>
 
         <footer>
