@@ -413,7 +413,7 @@ class PSAScanner {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'x-admin-password': 'sleekpokemon25!@#$'
+                            'x-admin-password': 'nervu2-mEbdyb-xerxev'
                         },
                         body: JSON.stringify({ psaId: card.id })
                     });
@@ -959,7 +959,7 @@ class PSAScanner {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-admin-password': 'sleekpokemon25!@#$'
+                    'x-admin-password': 'nervu2-mEbdyb-xerxev'
                 },
                 body: JSON.stringify({ psaId })
             });
